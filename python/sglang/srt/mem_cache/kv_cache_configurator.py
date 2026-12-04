@@ -3317,12 +3317,28 @@ class KVCacheConfigurator:
             mm_feature_transport=get_mm().mm_feature_transport,
         )
         rest_memory = available_gpu_memory - slack_gb - mm_reservation_gb
+        pre_mamba_budget_gib = rest_memory
         if self.mambaish_config is not None and not get_memory().enable_unified_memory:
             rest_memory = self._handle_max_mamba_cache(rest_memory)
+        post_mamba_budget_gib = rest_memory
         rest_memory -= self._dflash_draft_kv_ring_bytes() / (1 << 30)
 
-        # Loaded weights (target + draft) can exceed the static budget
         if rest_memory <= 0:
+            if pre_mamba_budget_gib > 0 and post_mamba_budget_gib <= 0:
+                mamba_reservation_gib = pre_mamba_budget_gib - post_mamba_budget_gib
+                raise ValueError(
+                    f"Mamba/SSM state reservation leaves no GPU memory for the KV "
+                    f"cache under --mem-fraction-static="
+                    f"{get_schedule().mem_fraction_static}. "
+                    f"After runtime slack and multimodal reservations, "
+                    f"{pre_mamba_budget_gib:.2f} GiB was available; "
+                    f"Mamba/SSM state reserves {mamba_reservation_gib:.2f} GiB, "
+                    f"including speculative verification state when allocated. "
+                    f"Try lowering --max-running-requests, lowering "
+                    f"--max-mamba-cache-size if explicitly set, or reducing "
+                    f"--speculative-num-draft-tokens if speculative decoding is enabled."
+                )
+            # Keep the existing diagnostic for non-Mamba exhaustion paths.
             minimum_mem_fraction_static = (
                 1 - available_gpu_memory / pre_model_load_memory
             )
