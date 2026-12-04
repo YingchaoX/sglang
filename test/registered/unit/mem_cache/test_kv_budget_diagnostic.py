@@ -6,6 +6,10 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from sglang.test.ci.ci_register import register_cpu_ci
+
+register_cpu_ci(est_time=1, suite="base-a-test-cpu")
+
 
 def profile_budget():
     # Exercise the production method without importing the runtime or loading
@@ -125,3 +129,7 @@ class TestKVBudgetDiagnostic(unittest.TestCase):
                     ),
                     expected_gib << 30,
                 )
+
+
+if __name__ == "__main__":
+    unittest.main()
